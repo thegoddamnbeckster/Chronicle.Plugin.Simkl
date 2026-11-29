@@ -160,33 +160,6 @@ internal sealed partial class SimklClient : IDisposable
         return wrapper?.Anime ?? [];
     }
 
-    /// <summary>
-    /// Returns paginated watch history. Page size is 100.
-    /// Returns the items and the total number of pages.
-    /// </summary>
-    internal async Task<(List<HistoryEntry> Items, int TotalPages)> GetHistoryPageAsync(
-        int page, DateTimeOffset? since, CancellationToken ct)
-    {
-        var url = $"/sync/history?page={page}&limit=100";
-        if (since.HasValue)
-            url += $"&date_from={Uri.EscapeDataString(since.Value.UtcDateTime.ToString("o"))}";
-
-        var response = await GetWithRateLimitAsync(url, ct);
-        response.EnsureSuccessStatusCode();
-
-        var totalPages = 1;
-        if (response.Headers.TryGetValues("X-Pagination-Page-Count", out var vals))
-            int.TryParse(vals.FirstOrDefault(), out totalPages);
-
-        var body = await response.Content.ReadAsStringAsync(ct);
-        List<HistoryEntry> items;
-        if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('['))
-            items = [];   // SIMKL returns {} (empty object) when there is no history
-        else
-            items = JsonSerializer.Deserialize<List<HistoryEntry>>(body) ?? [];
-        return (items, totalPages);
-    }
-
     // ── Metadata search / fetch ───────────────────────────────────────────────
 
     /// <summary>Searches SIMKL for items of <paramref name="type"/> ("movie", "tv", or "anime").</summary>

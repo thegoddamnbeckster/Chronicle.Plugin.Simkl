@@ -95,34 +95,6 @@ internal record AllItemsAnime(
     [property: JsonPropertyName("show")]      AllItemsShowInfo  Show
 );
 
-// ── /sync/history ─────────────────────────────────────────────────────────────
-
-/// <summary>A single history entry from GET /sync/history.</summary>
-internal record HistoryEntry(
-    [property: JsonPropertyName("watched_at")] string?          WatchedAt,
-    [property: JsonPropertyName("type")]       string           Type,
-    [property: JsonPropertyName("movie")]      HistoryMovieInfo? Movie,
-    [property: JsonPropertyName("show")]       HistoryShowInfo?  Show,
-    [property: JsonPropertyName("episode")]    HistoryEpisode?   Episode
-);
-
-internal record HistoryMovieInfo(
-    [property: JsonPropertyName("title")] string   Title,
-    [property: JsonPropertyName("year")]  int?     Year,
-    [property: JsonPropertyName("ids")]   SimklIds Ids
-);
-
-internal record HistoryShowInfo(
-    [property: JsonPropertyName("title")] string   Title,
-    [property: JsonPropertyName("year")]  int?     Year,
-    [property: JsonPropertyName("ids")]   SimklIds Ids
-);
-
-internal record HistoryEpisode(
-    [property: JsonPropertyName("season")]  int  Season,
-    [property: JsonPropertyName("episode")] int  Episode
-);
-
 // ── /sync/all-items/{type}?extended=full ─────────────────────────────────────
 
 /// <summary>

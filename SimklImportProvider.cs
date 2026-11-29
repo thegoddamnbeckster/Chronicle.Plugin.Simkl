@@ -230,36 +230,11 @@ public sealed partial class SimklImportProvider : IImportProvider
         var client = GetOrCreateClient();
         var result = new List<ImportedWatchEvent>();
 
-        // Track every synthetic ExternalId already added from history so Stage 2
-        // never double-counts check-ins that are also visible in all-items.
+        // Keeps each episode/movie to one event across the lists below.
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // ── Stage 1: timestamped check-in history (/sync/history) ────────────
-        var page = 1;
-        int totalPages;
-
-        do
-        {
-            var (items, pages) = await client.GetHistoryPageAsync(page, since, ct);
-            totalPages = pages;
-
-            foreach (var entry in items)
-            {
-                var mapped = MapHistoryEntry(entry);
-                if (mapped is null) continue;
-                result.Add(mapped);
-                seenKeys.Add(mapped.ExternalId);
-            }
-
-            page++;
-        }
-        while (page <= totalPages);
-
-        // ── Stage 2: status-based and extended episode data ───────────────────
-        //
-        // Many SIMKL users never do individual check-ins — they imported from Trakt,
-        // or just marked whole shows/movies "completed". Those items never appear in
-        // /sync/history. We handle three sub-cases:
+        // SIMKL has no GET /sync/history: since 2026-11-28 it answers 405 to anything but POST there, and its
+        // changelog says to read watch history with GET /sync/all-items. All history comes from the all-items lists:
         //
         //   Movies  → /sync/all-items (movies list, status="completed")
         //   Shows   → /sync/all-items/shows?extended=full  (seasons[].episodes[])
@@ -592,74 +567,6 @@ public sealed partial class SimklImportProvider : IImportProvider
 
     // ── Mapping helpers ───────────────────────────────────────────────────────
 
-    private static ImportedWatchEvent? MapHistoryEntry(HistoryEntry entry)
-    {
-        var watchedAt = TryParseOffset(entry.WatchedAt) ?? DateTimeOffset.UtcNow;
-
-        return entry.Type switch
-        {
-            "movie" when entry.Movie is not null =>
-                new ImportedWatchEvent(
-                    ExternalId:      $"simkl:movie:{entry.Movie.Ids.Simkl}",
-                    AdditionalIds:   BuildIds(entry.Movie.Ids, "movie"),
-                    MediaType:       "movie",
-                    Title:           entry.Movie.Title,
-                    Year:            entry.Movie.Year,
-                    WatchedAt:       watchedAt,
-                    ProgressPercent: 100.0),
-
-            "show" when entry.Show is not null && entry.Episode is not null =>
-                new ImportedWatchEvent(
-                    ExternalId:      $"simkl:{entry.Show.Ids.Simkl}:s{entry.Episode.Season}e{entry.Episode.Episode}",
-                    AdditionalIds:   BuildIds(entry.Show.Ids, "tv"),
-                    MediaType:       "tv_episode",
-                    Title:           $"S{entry.Episode.Season:D2}E{entry.Episode.Episode:D2}",
-                    Year:            entry.Show.Year,
-                    WatchedAt:       watchedAt,
-                    ProgressPercent: 100.0,
-                    ShowExternalId:  $"simkl:tv:{entry.Show.Ids.Simkl}",
-                    ShowTitle:       entry.Show.Title,
-                    SeasonNumber:    entry.Episode.Season,
-                    EpisodeNumber:   entry.Episode.Episode),
-
-            "show" when entry.Show is not null =>
-                new ImportedWatchEvent(
-                    ExternalId:      $"simkl:tv:{entry.Show.Ids.Simkl}",
-                    AdditionalIds:   BuildIds(entry.Show.Ids, "tv"),
-                    MediaType:       "tv",
-                    Title:           entry.Show.Title,
-                    Year:            entry.Show.Year,
-                    WatchedAt:       watchedAt,
-                    ProgressPercent: 100.0),
-
-            "anime" when entry.Show is not null && entry.Episode is not null =>
-                new ImportedWatchEvent(
-                    ExternalId:      $"simkl:{entry.Show.Ids.Simkl}:s{entry.Episode.Season}e{entry.Episode.Episode}",
-                    AdditionalIds:   BuildIds(entry.Show.Ids, "anime"),
-                    MediaType:       "anime_episode",
-                    Title:           $"S{entry.Episode.Season:D2}E{entry.Episode.Episode:D2}",
-                    Year:            entry.Show.Year,
-                    WatchedAt:       watchedAt,
-                    ProgressPercent: 100.0,
-                    ShowExternalId:  $"simkl:anime:{entry.Show.Ids.Simkl}",
-                    ShowTitle:       entry.Show.Title,
-                    SeasonNumber:    entry.Episode.Season,
-                    EpisodeNumber:   entry.Episode.Episode),
-
-            "anime" when entry.Show is not null =>
-                new ImportedWatchEvent(
-                    ExternalId:      $"simkl:anime:{entry.Show.Ids.Simkl}",
-                    AdditionalIds:   BuildIds(entry.Show.Ids, "anime"),
-                    MediaType:       "anime",
-                    Title:           entry.Show.Title,
-                    Year:            entry.Show.Year,
-                    WatchedAt:       watchedAt,
-                    ProgressPercent: 100.0),
-
-            _ => null
-        };
-    }
-
     /// <summary>
     /// Builds the AdditionalIds dictionary from a SIMKL ID set.
     /// The TMDB ID is stored with the required "movie:" or "tv:" prefix so
@@ -725,6 +632,9 @@ public sealed partial class SimklImportProvider : IImportProvider
                 "Simkl access token is missing. " +
                 "Complete the PIN auth flow first.");
     }
+
+    /// <summary>Tests only: talks to SIMKL through the given client.</summary>
+    internal void UseClient(SimklClient client) => _client = client;
 
     private SimklClient GetOrCreateClient()
     {
